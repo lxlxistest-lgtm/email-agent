@@ -1,0 +1,45 @@
+name: email-agent
+services:
+  email-agent:
+    image: ${EMAIL_AGENT_IMAGE:-email-agent:1.4.0}
+    build:
+      context: .
+      args:
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /data
+      BACKUP_DIR: /data/backups
+      TMPDIR: /data/tmp
+    volumes:
+      - type: bind
+        source: ${AGENT_DATA_DIR:-./data}
+        target: /data
+        bind:
+          create_host_path: false
+    ports:
+      - "${AGENT_BIND_ADDRESS:-127.0.0.1}:${AGENT_PORT:-8080}:8080"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: ${AGENT_MEMORY_LIMIT:-512m}
+    cpus: ${AGENT_CPUS:-1.0}
+    stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.ops.healthcheck"]
+      interval: 30s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

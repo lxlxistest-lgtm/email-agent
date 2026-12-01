@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <title>AI Mail Agent · 邮件工作台</title>
+  <link rel="stylesheet" href="/assets/style.css?v=1.5.0">
+  <script defer src="/assets/app.js?v=1.5.0"></script>
+</head>
+<body>
+  <section id="login" class="gate">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">EA</span>
+      <span>AI Mail Agent</span>
+    </div>
+    <h1>你的个人邮件情报中心。</h1>
+    <p>连接本地邮件工作台，查看今日简报、重要邮件、待办事项与本地语义检索。</p>
+    <form id="login-form">
+      <h2 id="auth-title">账号登录</h2>
+      <label>用户名<input id="username" required autocomplete="username" minlength="3" maxlength="64" placeholder="输入用户名"></label>
+      <label>密码<input id="password" type="password" required autocomplete="current-password" minlength="10" maxlength="128" placeholder="至少 10 个字符"></label>
+      <label id="confirm-label" hidden>确认密码<input id="confirm-password" type="password" autocomplete="new-password" minlength="10" maxlength="128"></label>
+      <button id="auth-submit" type="submit">登录 →</button>
+      <button id="auth-toggle" type="button" class="secondary">没有账号？注册</button>
+    </form>
+    <p class="muted">注册后连接你自己的 Outlook 邮箱。账号之间的数据独立；只使用用户名和密码登录，无需两步验证。</p>
+  </section>
+
+  <div id="workspace" hidden>
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" id="mobile-menu-btn" class="icon-btn menu-toggle" aria-label="展开或收起导航菜单" aria-expanded="false">☰</button>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">EA</span>
+          <span>AI Mail Agent</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="top-search-btn" class="icon-btn" aria-label="展开或收起全局搜索" title="搜索 (Ctrl+K)"></button>
+        <button type="button" id="top-notify-btn" class="icon-btn" aria-label="查看待回复与重要邮件" title="待处理事项"></button>
+        <button type="button" id="top-settings-btn" class="icon-btn" aria-label="打开设置" title="设置"></button>
+        <button type="button" id="logout" class="ghost-btn" aria-label="退出登录">退出</button>
+      </div>
+    </header>
+
+    <div class="shell">
+      <aside id="sidebar" class="sidebar" aria-label="主导航">
+        <nav>
+          <div class="nav-group-label">WORKSPACE</div>
+          <button type="button" data-page="overview" class="nav-item active">概览</button>
+          <button type="button" data-page="inbox" class="nav-item">收件箱</button>
+          <button type="button" data-page="assistant" class="nav-item">AI 助手</button>
+          <button type="button" data-page="todos" class="nav-item">待办事项</button>
+          <button type="button" data-page="categories" class="nav-item">邮件分类</button>
+          <button type="button" data-page="search" class="nav-item">邮件搜索</button>
+
+          <div class="nav-group-label">SYSTEM</div>
+          <button type="button" data-page="rules" class="nav-item">自动化规则</button>
+          <button type="button" data-page="models" class="nav-item">模型与队列</button>
+          <button type="button" data-page="settings" class="nav-item">设置</button>
+        </nav>
+
+        <div class="side-footer">
+          <span class="side-conn"><span id="conn-dot" class="dot dot-ok"></span><span id="connection">连接中</span></span>
+          <span class="muted">V1.3</span>
+        </div>
+      </aside>
+
+      <main class="content">
+        <div class="page-wrap">
+          <p id="notice" role="status" aria-live="polite"></p>
+
+          <!-- OVERVIEW / 首页情报中心 -->
+          <section id="overview" class="page">
+            <div class="hero-head">
+              <div>
+                <h1 id="page-title">邮件工作台</h1>
+                <div id="hero-date" class="hero-date">—</div>
+              </div>
+              <span id="mode" class="mode-pill">状态加载中</span>
+            </div>
+
+            <section class="card" aria-labelledby="sync-heading">
+              <h2 id="sync-heading">Outlook 邮件同步</h2>
+              <p id="sync-info" role="status">读取状态中</p>
+              <button type="button" id="sync-start" disabled>开始同步</button>
+              <button type="button" id="sync-cancel" disabled>停止本轮同步</button>
+            </section>
+
+            <!-- 统一可折叠搜索框 -->
+            <div id="search-shell" class="search-shell">
+              <button type="button" id="search-toggle" class="search-toggle" aria-expanded="false" aria-controls="search-panel" aria-label="展开邮件搜索与筛选">
+                <span class="search-toggle-left">
+                  <span id="search-toggle-icon" aria-hidden="true"></span>
+                  <span id="search-toggle-label" class="search-toggle-text">搜索邮件、发件人或向 AI 提问...</span>
+                </span>
+                <span class="search-toggle-right">
+                  <span class="kbd">Ctrl K</span>
+                  <span id="search-chevron" class="chevron" aria-hidden="true">▾</span>
+                </span>
+              </button>
+
+              <form id="search-panel" class="search-panel" hidden>
+                <div class="search-input-row">
+                  <input id="search-input" type="search" maxlength="500" placeholder="输入关键词、语义描述或 AI 问题（留空也可按下方条件筛选）" aria-label="搜索关键词">
+                  <button type="submit" id="search-submit">搜索</button>
+                </div>
+
+                <div class="search-toolbar">
+                  <div class="seg-group" role="group" aria-label="检索模式">
+                    <button type="button" class="seg-btn active" data-search-mode="smart">智能搜索</button>
+                    <button type="button" class="seg-btn" data-search-mode="keyword">关键词</button>
+                    <button type="button" class="seg-btn" data-search-mode="ai">AI 问答</button>
+                  </div>
+                  <div class="search-actions-right">
+                    <button type="button" id="advanced-toggle" class="secondary" aria-expanded="false" aria-controls="search-advanced">高级筛选 ▾</button>
+                    <button type="button" id="search-reset" class="ghost-btn">重置</button>
+                  </div>
+                </div>
+
+                <div id="search-advanced" class="search-advanced" hidden>
+                  <label>发件人包含
+                    <input id="filter-sender" type="text" maxlength="200" placeholder="例如 example.com">
+                  </label>
+                  <label>时间范围
+                    <select id="filter-date">
+                      <option value="all">全部本地保留范围</option>
+                      <option value="today">今天</option>
+                      <option value="7d">最近 7 天</option>
+                      <option value="30d">最近 30 天</option>
+                    </select>
+                  </label>
+                  <label>邮件分类
+                    <select id="filter-category">
+                      <option value="">全部分类</option>
+                    </select>
+                  </label>
+                  <label>所属文件夹
+                    <select id="filter-folder">
+                      <option value="all">全部已同步文件夹</option>
+                    </select>
+                  </label>
+                  <div class="search-checks">
+                    <label class="check"><input id="filter-unread" type="checkbox">仅未读邮件</label>
+                    <label class="check"><input id="filter-action" type="checkbox">仅待回复 / 需处理</label>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <!-- 2x2 统计卡 -->
+            <div class="stats-grid">
+              <button type="button" id="card-today" class="stat-card" aria-label="查看今日邮件">
+                <div class="stat-top">
+                  <span class="stat-label">今日邮件</span>
+                  <span id="ic-today" class="c-primary" aria-hidden="true"></span>
+                </div>
+                <strong id="stat-today" class="stat-num c-primary">—</strong>
+                <span id="stat-today-sub" class="stat-sub">按本地时区今日收件</span>
+              </button>
+
+              <button type="button" id="card-important" class="stat-card" aria-label="查看重要邮件">
+                <div class="stat-top">
+                  <span class="stat-label">重要邮件</span>
+                  <span id="ic-important" class="c-warning" aria-hidden="true"></span>
+                </div>
+                <strong id="stat-important" class="stat-num c-warning">—</strong>
+                <span id="stat-important-sub" class="stat-sub">需关注与求职核心邮件</span>
+              </button>
+
+              <button type="button" id="card-pending" class="stat-card" aria-label="查看等待回复邮件">
+                <div class="stat-top">
+                  <span class="stat-label">等待回复</span>
+                  <span id="ic-pending" class="c-warning" aria-hidden="true"></span>
+                </div>
+                <strong id="stat-pending" class="stat-num c-warning">—</strong>
+                <span id="stat-pending-sub" class="stat-sub">模型识别待您处理</span>
+              </button>
+
+              <button type="button" id="card-processed" class="stat-card" aria-label="查看 AI 已处理邮件">
+                <div class="stat-top">
+                  <span class="stat-label">AI 已处理</span>
+                  <span id="ic-processed" class="c-success" aria-hidden="true"></span>
+                </div>
+                <strong id="stat-processed" class="stat-num c-success">—</strong>
+                <span id="stat-processed-sub" class="stat-sub">已生成结构化分类</span>
+              </button>
+            </div>
+
+            <!-- 今日 AI 简报 -->
+            <section class="card">
+              <div class="card-head">
+                <h2 class="card-title"><span id="ic-brief" class="c-primary" aria-hidden="true"></span>今日 AI 简报</h2>
+                <button type="button" id="home-today-summary" class="secondary">生成今日详细摘要</button>
+              </div>
+              <p id="brief-headline" class="brief-lead">正在加载本地简报…</p>
+              <div id="brief-items" class="brief-list"></div>
+              <div id="brief-today-result"></div>
+              <p id="brief-meta" class="brief-meta"></p>
+            </section>
+
+            <!-- 优先处理 -->
+            <section class="card">
+              <div class="card-head">
+                <h2 class="card-title">优先处理</h2>
+                <button type="button" id="goto-todos" class="ghost-btn">查看全部待办 →</button>
+              </div>
+              <div id="priority-list" class="prio-list"></div>
+            </section>
+
+            <!-- 邮件分类 -->
+            <section class="card">
+              <div class="card-head">
+                <h2 class="card-title">邮件分类</h2>
+                <button type="button" id="goto-categories" class="ghost-btn">查看分类筛选 →</button>
+              </div>
+              <div id="category-bars" class="cat-bars"></div>
+            </section>
+
+            <!-- 底部状态栏 -->
+            <footer class="status-bar">
+              <div class="status-left">
+                <span class="status-pill"><span id="llm-dot" class="dot"></span><span id="status-llm">本地 LLM 检测中</span></span>
+                <span id="status-tasks" class="muted"></span>
+                <button type="button" id="retry-failed" class="secondary" hidden>重试失败任务</button>
+              </div>
+              <div class="status-left">
+                <span id="status-sync"></span>
+                <button type="button" id="refresh" class="ghost-btn">刷新</button>
+              </div>
+            </footer>
+          </section>
+
+          <!-- INBOX / 邮件浏览 -->
+          <section id="inbox" class="page" hidden>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">文件夹与邮件浏览</h2>
+                <div class="row">
+                  <select id="folders" aria-label="选择文件夹"></select>
+                  <select id="inbox-cat-filter" aria-label="按分类筛选">
+                    <option value="">全部分类</option>
+                  </select>
+                </div>
+              </div>
+              <p class="muted">每封邮件前展示本地 AI 分类标签。打开正文不会改变 Outlook 已读状态。</p>
+              <div id="messages"></div>
+              <div class="row" style="margin-top:14px">
+                <button type="button" id="previous" class="secondary">上一页</button>
+                <span id="pagination" class="muted"></span>
+                <button type="button" id="next" class="secondary">下一页</button>
+              </div>
+              <div id="detail"></div>
+            </div>
+          </section>
+
+          <!-- ASSISTANT / AI 助手 -->
+          <section id="assistant" class="page" hidden>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">AI 邮件助手</h2>
+              </div>
+              <p class="muted">结合关键词与本地 RAG 语义检索回答邮件问题。支持指定收件箱或全部文件夹，证据不足会明确说明。</p>
+              <form id="assistant-form" style="margin-top:14px">
+                <label>查询范围
+                  <select id="assistant-folder" aria-label="查询范围">
+                    <option value="all" selected>全部已同步文件夹</option>
+                    <option value="inbox">收件箱 (Inbox)</option>
+                  </select>
+                </label>
+                <label>你想了解什么？
+                  <textarea id="question" rows="3" maxlength="2000" required placeholder="例如：最近有哪些面试通知或重要跟进事项？"></textarea>
+                </label>
+                <div class="result-actions">
+                  <button type="submit">询问邮件助手</button>
+                  <button type="button" id="today-summary" class="secondary">生成今日摘要</button>
+                </div>
+              </form>
+              <div id="answer" aria-live="polite"></div>
+            </div>
+          </section>
+
+          <!-- TODOS / 待办事项 -->
+          <section id="todos" class="page" hidden>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">待办与等待回复</h2>
+                <button type="button" id="refresh-todos" class="secondary">刷新待办</button>
+              </div>
+              <p class="muted">列出模型标记为需要处理（action_required=true）的本地邮件，点击可查看正文与原文引用。</p>
+              <div id="todos-list"></div>
+            </div>
+          </section>
+
+          <!-- CATEGORIES / 邮件分类视图 -->
+          <section id="categories" class="page" hidden>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">按分类浏览邮件</h2>
+                <div id="category-pills" class="seg-group" role="group" aria-label="选择邮件分类"></div>
+              </div>
+              <div id="category-results"></div>
+            </div>
+          </section>
+
+          <!-- SEARCH / 搜索结果页 -->
+          <section id="search" class="page" hidden>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">邮件检索结果</h2>
+                <button type="button" id="search-page-edit" class="secondary">调整搜索条件</button>
+              </div>
+              <p id="search-summary" class="muted">请在顶部搜索栏输入关键词或选择筛选条件。</p>
+              <div id="search-warnings"></div>
+              <div id="search-ai-answer"></div>
+              <div id="search-results"></div>
+              <div class="row" style="margin-top:14px">
+                <button type="button" id="search-prev" class="secondary" hidden>上一页</button>
+                <span id="search-page-info" class="muted"></span>
+                <button type="button" id="search-next" class="secondary" hidden>下一页</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- RULES / 自动化规则与移动 -->
+          <section id="rules" class="page" hidden>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">自动化分类规则</h2>
+                <button type="button" id="dry-all" class="secondary">历史 Dry Run</button>
+              </div>
+              <p class="muted">数字越小优先级越高；启用规则不会重算已完成分类。</p>
+              <div id="rule-list"></div>
+            </div>
+            <div class="card">
+              <h2 id="rule-title" class="card-title" style="margin-bottom:14px">新建规则</h2>
+              <form id="rule-form">
+                <label>规则名称<input id="rule-name" required maxlength="256"></label>
+                <div class="grid">
+                  <label>优先级<input id="priority" type="number" min="0" max="10000" value="100" required></label>
+                  <label>分类<select id="category"></select></label>
+                  <label>建议目标文件夹<select id="target"></select></label>
+                </div>
+                <p class="muted" style="margin-bottom:10px">匹配条件（至少一项，全部满足）</p>
+                <div class="grid">
+                  <label>发件人完整地址<input id="sender-equals" maxlength="320"></label>
+                  <label>发件域名<input id="sender-domain" maxlength="253"></label>
+                  <label>主题包含<input id="subject-contains" maxlength="200"></label>
+                  <label>正文包含<input id="body-contains" maxlength="200"></label>
+                  <label>已有分类<select id="category-is"></select></label>
+                </div>
+                <label class="check"><input id="enabled" type="checkbox">启用此规则</label>
+                <div class="result-actions">
+                  <button type="submit">保存规则</button>
+                  <button type="button" id="reset-rule" class="secondary">取消编辑 / 新建</button>
+                </div>
+              </form>
+              <div id="rule-result"></div>
+            </div>
+            <div class="card">
+              <h2 class="card-title" style="margin-bottom:12px">移动与规则测试历史</h2>
+              <div id="move-history"></div>
+              <div id="runs" style="margin-top:14px"></div>
+            </div>
+          </section>
+
+          <!-- MODELS / 模型与队列状态 -->
+          <section id="models" class="page" hidden>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">模型与任务队列</h2>
+                <button type="button" id="models-retry-failed" class="secondary" hidden>重试失败任务</button>
+              </div>
+              <div id="models-status-box"></div>
+            </div>
+            <div class="card">
+              <h2 class="card-title" style="margin-bottom:12px">最近分类记录</h2>
+              <div id="classification-history"></div>
+            </div>
+            <div class="card">
+              <h2 class="card-title" style="margin-bottom:12px">审计记录 · 最近 100 项</h2>
+              <div id="audit"></div>
+            </div>
+          </section>
+
+          <!-- SETTINGS / 设置 -->
+          <section id="settings" class="page" hidden>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">我的本地大模型 · Ollama</h2>
+                <span id="ollama-health-badge" class="mode-pill">检测中</span>
+              </div>
+              <p class="muted">每个账号管理一个当前连接，分类、摘要和 Assistant 可分别选模型。测试只读取已安装模型列表，不发送邮件内容。模型需支持 JSON 输出。</p>
+              <p id="ollama-source"></p>
+              <form id="ollama-form">
+                <label>连接名称<input id="ollama-name" maxlength="80" required></label>
+                <label>Ollama 服务地址<input id="ollama-url" type="url" maxlength="512" required placeholder="http://你的模型服务器:11434"></label>
+                <p id="ollama-allowed" class="muted"></p>
+                <div id="ollama-origin-chips" class="origin-chips" aria-label="快速填入允许的服务地址"></div>
+                <button type="button" id="ollama-test" class="secondary">测试连接并读取模型</button>
+                <p id="ollama-result" role="status" aria-live="polite"></p>
+                <label>邮件分类模型<select id="ollama-classifier" required></select></label>
+                <div class="ollama-quick-row">
+                  <button type="button" id="ollama-apply-all" class="ghost-btn" disabled>将分类模型应用到全部 3 项</button>
+                </div>
+                <label>邮件摘要模型<select id="ollama-summary" required></select></label>
+                <label>Assistant 模型<select id="ollama-assistant" required></select></label>
+                <div class="result-actions">
+                  <button type="submit" id="ollama-save" disabled>保存个人连接</button>
+                  <button type="button" id="ollama-reset" class="secondary">恢复服务器默认</button>
+                </div>
+              </form>
+              <p id="ollama-worker-note" class="muted"></p>
+              <p id="ollama-embedding-note" class="muted"></p>
+              <p class="muted">保存后新请求与后续分类任务使用新配置；正在处理的任务继续使用原配置，历史分类不自动重跑。向量检索模型保持原设置。模型离线后分类任务继续排队，不自动转发到云端。</p>
+            </div>
+            <div class="card">
+              <h2 class="card-title">我的 Outlook 邮箱</h2>
+              <p class="muted">仅同步你在微软页面授权的邮箱，不会读取其他用户的数据。微软登录要求由微软管理。</p>
+              <p id="mail-connection-status">尚未连接</p>
+              <button type="button" id="mail-connect">连接并同步我的 Outlook 邮箱</button>
+              <div id="mail-connect-info" aria-live="polite"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">同步时间范围与频率</h2>
+                <button type="button" id="sync-settings-now" class="secondary">立即同步</button>
+              </div>
+              <p id="sync-settings-status" class="muted" role="status" aria-live="polite">正在读取同步策略…</p>
+              <form id="sync-settings-form">
+                <label>拉取时间范围（月，1–120）<input id="sync-lookback-months" type="number" min="1" max="120" required></label>
+                <div id="sync-lookback-chips" class="origin-chips" aria-label="拉取时间范围预设">
+                  <button type="button" class="origin-chip" data-lookback="1">1 个月</button>
+                  <button type="button" class="origin-chip" data-lookback="3">3 个月</button>
+                  <button type="button" class="origin-chip" data-lookback="6">6 个月</button>
+                  <button type="button" class="origin-chip" data-lookback="12">12 个月</button>
+                </div>
+                <div id="sync-retention-warn" class="warn-box" hidden>
+                  <p id="sync-retention-warn-text"></p>
+                  <label class="check"><input id="sync-align-retention" type="checkbox">同时将本地正文保留期限调整为不少于拉取范围</label>
+                </div>
+                <div id="sync-backfill-box" class="info-box" hidden>
+                  <p class="muted" style="margin-bottom:6px">扩大同步范围或切换文件夹后，需重建 Delta 游标才能回补历史邮件（已有本地邮件与分类会保留去重）。</p>
+                  <label class="check"><input id="sync-reset-cursors" type="checkbox">重建 Delta 游标以允许回补历史邮件</label>
+                  <label class="check"><input id="sync-trigger-now" type="checkbox">保存后立即触发一次同步</label>
+                </div>
+                <label>同步文件夹范围
+                  <select id="sync-scope">
+                    <option value="inbox">仅收件箱（Inbox）</option>
+                    <option value="all">全部实体文件夹及子文件夹</option>
+                  </select>
+                </label>
+                <p id="sync-scope-note" class="muted" hidden>切换到“全部文件夹”会增加历史回补和本地模型分类耗时；自动移动仍仅限 Inbox。</p>
+                <label>同步触发模式
+                  <select id="sync-schedule-mode">
+                    <option value="interval">固定间隔轮询</option>
+                    <option value="scheduled">每日定时同步</option>
+                    <option value="manual">仅手动同步</option>
+                  </select>
+                </label>
+                <div id="sync-interval-group">
+                  <div id="sync-interval-chips" class="origin-chips" aria-label="同步间隔预设">
+                    <button type="button" class="origin-chip" data-interval="60">1 分钟</button>
+                    <button type="button" class="origin-chip" data-interval="300">5 分钟</button>
+                    <button type="button" class="origin-chip" data-interval="900">15 分钟</button>
+                    <button type="button" class="origin-chip" data-interval="1800">30 分钟</button>
+                    <button type="button" class="origin-chip" data-interval="3600">1 小时</button>
+                  </div>
+                  <label>轮询间隔（秒，30–86400）<input id="sync-interval-seconds" type="number" min="30" max="86400" required></label>
+                </div>
+                <div id="sync-scheduled-group" hidden>
+                  <label>每日同步时间点（逗号分隔，24 小时制 HH:MM，最多 6 个）<input id="sync-schedule-times" type="text" maxlength="80" placeholder="08:00, 13:00, 19:00"></label>
+                </div>
+                <div class="grid">
+                  <label>所在时区<select id="sync-timezone"></select></label>
+                  <label class="check" style="align-self:end"><input id="sync-quiet-enabled" type="checkbox">启用静默时段（免打扰暂停自动同步）</label>
+                </div>
+                <div id="sync-quiet-group" class="grid" hidden>
+                  <label>静默开始时间<input id="sync-quiet-start" type="time" value="23:00"></label>
+                  <label>静默结束时间<input id="sync-quiet-end" type="time" value="07:00"></label>
+                </div>
+                <div class="result-actions">
+                  <button type="submit" id="sync-settings-save">保存同步策略</button>
+                  <button type="button" id="sync-settings-reset" class="secondary">恢复服务器默认</button>
+                </div>
+              </form>
+            </div>
+            <div class="card">
+              <h2 class="card-title" style="margin-bottom:10px">本地正文保留期限</h2>
+              <p class="muted" style="margin-bottom:14px">默认保留一个月。缩短期限会立即清理到期的本地正文；不会影响 Outlook 原邮件。</p>
+              <form id="retention-form">
+                <label>保留月数（1–120）<input id="months" type="number" min="1" max="120" required></label>
+                <button type="submit">保存并清理到期正文</button>
+              </form>
+            </div>
+            <div class="card">
+              <h2 class="card-title" style="margin-bottom:12px">运行配置</h2>
+              <div id="configuration"></div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- 邮件详情弹窗 -->
+  <div id="mail-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="inline-head">
+        <strong id="modal-title" style="font-size:1.05rem">邮件详情</strong>
+        <button type="button" id="modal-close" class="secondary" aria-label="关闭详情窗口">关闭</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="error" class="error-toast" role="alert" hidden></div>
+</body>
+</html>

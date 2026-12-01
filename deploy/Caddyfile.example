@@ -1,0 +1,8 @@
+# Add this site to an existing Caddy proxy after verifying DNS and TLS CA trust.
+# The host and upstream are deployment env vars of Caddy, not the agent .env.
+{$EMAIL_AGENT_HOST:email-agent.example.com} {
+    tls internal
+    reverse_proxy {$EMAIL_AGENT_UPSTREAM:127.0.0.1:8080} {
+        flush_interval -1
+    }
+}

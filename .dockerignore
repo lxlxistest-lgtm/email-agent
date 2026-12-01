@@ -1,0 +1,16 @@
+# Allow only production build inputs. Never send credentials, mail or browser caches.
+**
+!Dockerfile
+!requirements.txt
+!requirements.lock
+!alembic.ini
+!app/
+!app/**
+!migrations/
+!migrations/**
+!deploy/
+!deploy/logging.json
+!scripts/
+!scripts/entrypoint.sh
+**/__pycache__
+**/*.pyc
